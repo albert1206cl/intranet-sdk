@@ -34,6 +34,9 @@ type ImageInfo struct {
 	GitBranch     *string `json:"git_branch,omitempty"`
 	GitCommitHash *string `json:"git_commit_hash,omitempty"`
 	GitCommitAt   *string `json:"git_commit_at,omitempty"`
+	// Label 是镜像当前的标签对象，未打标时为 nil（表示"未打标"，
+	// 不等于"不通过"）。
+	Label *ImageLabel `json:"label,omitempty"`
 }
 
 // ImageListResp is the paginated OCI image list returned by the API.

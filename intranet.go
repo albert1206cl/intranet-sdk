@@ -31,6 +31,16 @@ var (
 	ErrImageDiffUpstream        = services.ErrImageDiffUpstream
 )
 
+// 镜像打标（LabelImage / ListImageLabelHistory）的业务错误 sentinel，
+// 调用方可直接 errors.Is(err, intranet.ErrImageLabelForbidden) 等判定。
+var (
+	ErrImageLabelInvalidRequest    = services.ErrImageLabelInvalidRequest
+	ErrImageLabelUnauthorized      = services.ErrImageLabelUnauthorized
+	ErrImageLabelForbidden         = services.ErrImageLabelForbidden
+	ErrImageLabelImageNotFound     = services.ErrImageLabelImageNotFound
+	ErrImageLabelDependencyFailure = services.ErrImageLabelDependencyFailure
+)
+
 func (c *Client) HTTPClient() *client.HTTPClient {
 	return c.client
 }

@@ -151,6 +151,62 @@ if err != nil {
 fmt.Printf("repo %s: %d commits between images\n", diff.GitRepo, diff.TotalCommits)
 ```
 
+## OCI 镜像打标
+
+通过 `sdk.Image.LabelImage` 给镜像写入测试结论（首次打标、改标、补充备注
+共用同一接口），通过 `sdk.Image.ListImageLabelHistory` 按 `image_id` 查询
+打标历史。打标需要打标角色（没有角色的账号返回 403），历史查询登录即可。
+
+调用约定：
+
+- `img_fullname` 必须写完整名称（project、repository 与库里一字不差）并带
+  校验码或 tag。镜像查询接口支持片段匹配，打标不支持，片段写法会被拒绝。
+- `labels` 只含本次要写的键；改标（结论会变化）时 `comment` 必填。
+  SDK 在本地校验必填项和备注长度（500 字），格式规则由服务端判定。
+- 返回的 `action` 有四种：`created`（首次打标）、`updated`（改标）、
+  `commented`（只补充备注）、`unchanged`（无变化，含安全重试）。
+  不要把 `unchanged` 当成失败；网络超时后可以直接重试。
+- 打标后核对响应里的 `digest` 是不是想要的镜像；`image_id` 记下来查历史用。
+- 镜像列表 `ListImages` 的每条 `ImageInfo` 带 `Label` 字段，未打标时为
+  `nil`，表示"未打标"，不等于"不通过"。
+
+```go
+resp, err := sdk.Image.LabelImage(&models.ImageLabelReq{
+    ImgFullname:      "docker.minieye.tech/devops/infra-guard-api@sha256:a5191334...",
+    TagSchemaVersion: models.TagSchemaVersionV030,
+    Labels:           map[string]string{"gate.L2": "PASS"},
+    Comment:          "HIL 回归全部通过，报告 TR-HIL-1215-03",
+})
+if err != nil {
+    return err
+}
+fmt.Printf("action=%s digest=%s\n", resp.Action, resp.Digest)
+
+history, err := sdk.Image.ListImageLabelHistory(&models.ImageLabelHistoryReq{
+    ImageID: resp.ImageID,
+})
+if err != nil {
+    return err
+}
+```
+
+打标失败按 HTTP 状态码和 `code` 判定（SDK 已映射为 sentinel，用 `errors.Is`
+判定），不要对 `msg` 做字符串匹配，`msg` 只给人看：
+
+| sentinel（`intranet.` 前缀引用） | HTTP | code | 含义 |
+|---|---|---|---|
+| `ErrImageLabelInvalidRequest` | 400 | 1 | 请求有问题，具体原因看 `err.Message` |
+| `ErrImageLabelUnauthorized` | 401 | 2 | 未登录或令牌无效 |
+| `ErrImageLabelForbidden` | 403 | 3 | 账号没有打标角色 |
+| `ErrImageLabelImageNotFound` | 404 | 4 | 镜像不存在（历史查询含"没有标签"） |
+| `ErrImageLabelDependencyFailure` | 500 | 5 | 依赖故障，可稍后重试 |
+
+`SDKError.ServerCode` 保留服务端原始 code（1-6）；依赖故障以外的 500 没有
+专用 sentinel，落入通用 API 错误。
+
+接口的完整字段说明、错误 msg 词汇表和使用场景（测试通过打标、不通过打标、
+改标、同名 tag 再打标）见 intranet 仓库的《镜像打标接口与使用指南》。
+
 ## 错误处理
 
 SDK 返回的主要是 `*utils.SDKError`：

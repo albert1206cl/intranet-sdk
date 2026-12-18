@@ -130,13 +130,40 @@ func (c *HTTPClient) Get(endpoint string, result interface{}) error {
 // Query values are encoded with net/url so callers do not need to concatenate
 // or escape query strings themselves.
 func (c *HTTPClient) GetWithQuery(endpoint string, query url.Values, result interface{}) error {
+	target, err := endpointWithQuery(endpoint, query)
+	if err != nil {
+		return err
+	}
+	return c.Get(target, result)
+}
+
+// GetRawWithQuery sends a GET request with URL query parameters and returns
+// the raw response, including the body of a non-2xx reply, so callers can
+// parse the API error envelope themselves.
+func (c *HTTPClient) GetRawWithQuery(endpoint string, query url.Values) (*RawResponse, error) {
+	target, err := endpointWithQuery(endpoint, query)
+	if err != nil {
+		return nil, err
+	}
+	req, err := c.newRequest(http.MethodGet, fmt.Sprintf("%s%s", c.config.BaseURL, target), nil)
+	if err != nil {
+		utils.Debug("Failed to create request: %v", err)
+		return nil, utils.NewInternalError("failed to create request", err)
+	}
+	req.Header.Set("Accept", "application/json")
+	c.applyDefaultHeaders(req)
+	return c.doRawRequest(req)
+}
+
+// endpointWithQuery merges query parameters into the endpoint path.
+func endpointWithQuery(endpoint string, query url.Values) (string, error) {
 	if len(query) == 0 {
-		return c.Get(endpoint, result)
+		return endpoint, nil
 	}
 
 	parsed, err := url.Parse(endpoint)
 	if err != nil {
-		return utils.NewInternalError("failed to parse endpoint", err)
+		return "", utils.NewInternalError("failed to parse endpoint", err)
 	}
 
 	values := parsed.Query()
@@ -146,7 +173,7 @@ func (c *HTTPClient) GetWithQuery(endpoint string, query url.Values, result inte
 		}
 	}
 	parsed.RawQuery = values.Encode()
-	return c.Get(parsed.String(), result)
+	return parsed.String(), nil
 }
 
 // Post sends a POST request to the specified endpoint with the given body.

@@ -17,6 +17,14 @@ type ImageService interface {
 	// CompareImages compares two OCI images and returns the commit difference
 	// between them, with optional pagination over the commits.
 	CompareImages(req *models.ImageDiffReq) (*models.ImageDiffData, error)
+	// LabelImage writes test conclusions to an image (first labeling,
+	// relabeling and comment-only updates share this method). Requires the
+	// label role; img_fullname must be a complete reference with a digest
+	// or tag, fragment matching is rejected.
+	LabelImage(req *models.ImageLabelReq) (*models.ImageLabelResp, error)
+	// ListImageLabelHistory queries the labeling history of one image by
+	// image_id, entries are ordered by operated time descending.
+	ListImageLabelHistory(req *models.ImageLabelHistoryReq) (*models.ImageLabelHistoryResp, error)
 }
 
 type imageService struct {
