@@ -80,6 +80,53 @@ if err != nil {
 fmt.Printf("image total: %d\n", images.Total)
 ```
 
+### img_fullname 支持按片段匹配
+
+`img_fullname` 支持完整写法和片段写法，SDK 原样透传（包括名称中间的空格），
+不需要升级 SDK。
+
+匹配规则只有一句话：镜像名称从左到右依次包含输入的所有片段，就算匹配，
+没写到的部分自动跳过。片段之间用空格或斜杠分隔都可以；tag 也可以按平时的
+习惯用冒号接在名称后面。名称写全时先精确匹配，结果和以前一致；没写全时按
+片段匹配，片段不区分大小写。
+
+```go
+// 只记得 tag 的开头：名称写全，tag 只写一部分
+fullname := "devops muster-frontend v1.4.0-dev"
+
+images, err := sdk.Image.ListImages(&models.ImageListReq{ImgFullname: &fullname})
+if err != nil {
+	return err
+}
+```
+
+几种典型写法（例子来自 2026-12-16 的生产数据）：
+
+- 记不清 repository 全称：`devops muster` 返回 muster 开头的四个仓库下的镜像。
+- 多级 repository 只记得一部分：`devops backend v0.4.0-20261212` 或只写 `backend`，
+  返回 `devops/dev-loop/backend` 下的镜像。
+- 不想写 registry：`devops/muster-frontend`、`devops muster-frontend`，
+  结果和写全 registry 一样。
+- 名称写全了只返回这个名称的镜像：`test-docker trainer` 只返回 trainer 下的；
+  要连带名字前缀相同的 trainer-fork-2，写 `test-docker train`。
+- 只写 tag：`dev-d0c56a6e`；写成冒号开头的 `:v1.0.63` 是同一个意思，
+  都只在 tag 里找。名称里能找到的片段不去 tag 里找，`test` 只返回
+  test-docker 下的镜像。
+
+用冒号写 tag 时先精确匹配；tag 精确命中不到会接着按片段匹配：tag 只是大小写
+不同（`docker.minieye.tech/devops/infra-guard-api:LATEST` 能查到 tag 是
+`latest` 的镜像），或者只是现有 tag 的前缀（`…:mr-8` 能查到所有 tag 以
+`mr-8` 开头的镜像），都返回 200 和相近 tag 的镜像。改动之前只要 tag 不完全
+相同就返回 404。
+
+不带冒号 tag、不带校验码的写法（含片段写法）是范围筛选，查不到返回 200 和
+空列表；用冒号写 tag 或带校验码是定位选择器，按片段也匹配不到才是 404。
+因此「查不到」不再等于「不存在」：需要精确判断一个 tag 或仓库是否存在时，
+写全名称并比较返回条目的 `img_registry`、`img_project`、`img_repo`、
+`img_tag` 是否与输入完全相等（精确匹配区分大小写），或改用带校验码的查询。
+片段太短（一两个字母）或只写 tag 时命中的镜像会很多，建议多写几位或把
+project 一起写上。
+
 ## OCI 镜像差异对比
 
 通过 `sdk.Image.CompareImages` 对比两个 OCI 镜像，获取两镜像对应提交
